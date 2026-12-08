@@ -1,1 +1,0 @@
-Extract the owner-supplied runner-art.zip at the project root to install the reference artwork. See README.md.\n
