@@ -4,19 +4,23 @@ const atlas={run:{count:16,size:180,cols:4,duration:1.33},jump:{count:15,size:18
 const images={};let ready=false,loadError=false;
 const canvas=$('canvas'),ctx=canvas.getContext('2d'), W=450,H=800, LEVEL=1800, FLOOR=587;
 let state,raf=0,last=0,running=false,paused=false,audio,keys=new Set();
+const touches=new Map(), keyboard=new Set(), heldKeyboardCodes=new Map();
+function refreshInput(){keys.clear();for(const k of keyboard)keys.add(k);for(const k of touches.values())if(k==='left'||k==='right')keys.add(k);for(const id of ['left','right','jump','attack','special'])$(id).classList.toggle('held',Array.from(touches.values()).includes(id)||keyboard.has(id));}
+function clearInputs(){touches.clear();keyboard.clear();heldKeyboardCodes.clear();refreshInput()}
+
 const assets=window.RUNNER_ASSETS;
 Promise.all(Object.keys(assets).map(name=>new Promise((resolve,reject)=>{let im=new Image();im.onload=()=>{images[name]=im;resolve()};im.onerror=reject;im.src=assets[name]}))).then(()=>{ready=true}).catch(()=>{loadError=true});
 const platforms=[{x:0,y:FLOOR,w:LEVEL,h:44},{x:110,y:497,w:176,h:29},{x:305,y:407,w:160,h:30},{x:515,y:497,w:192,h:29},{x:744,y:407,w:170,h:30},{x:970,y:497,w:184,h:29},{x:1200,y:407,w:175,h:30},{x:1470,y:497,w:210,h:29}];
 function sound(f){if(!data.sound)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{});let o=audio.createOscillator(),g=audio.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.045,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.12);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.13)}catch{}}
 function sprite(name,time,x,y,w,h,flip=false,still=false){let a=atlas[name],im=images[name];if(!a||!im)return;let f=still?0:Math.min(a.count-1,Math.floor((Math.max(0,time)%a.duration)/a.duration*a.count));ctx.save();ctx.translate(x,y);if(flip)ctx.scale(-1,1);ctx.drawImage(im,(f%a.cols)*a.size,Math.floor(f/a.cols)*a.size,a.size,a.size,-w/2,-h,w,h);ctx.restore()}
 function newState(){let coins=[];for(let p of platforms.slice(1)){for(let i=0;i<3;i++)coins.push({x:p.x+35+i*46,y:p.y-36,got:false})}for(let x of [90,340,540,790,1010,1240,1480,1740])coins.push({x,y:FLOOR-35,got:false});return {x:60,y:FLOOR,vy:0,facing:1,grounded:true,hp:100,energy:100,attack:0,special:0,hit:false,inv:0,t:0,moveTime:0,camera:0,coins:0,kills:0,items:coins,enemies:[420,740,1110,1570].map((x,i)=>({x,origin:x,y:FLOOR,hp:3,facing:-1,t:i*.3,cd:0,flash:0})),xp:0,fx:[]}}
-function start(n=1){if(n!==1){modal('Coming next',[p('Only the female hero’s first mission is available in this build.')]);return}if(data.hero!=='girl'){modal('Female hero gameplay',[p('The male hero’s animation clips have not been supplied yet. Play as the female hero for now.'),btn('Play as female hero',()=>{data.hero='girl';save();hud();start(1)},'primary')]);return}if(!ready){modal(loadError?'Artwork could not load':'Loading animations',[p(loadError?'Reload the page to retry.':'The supplied sprite sheets are still loading.'),btn('Retry',()=>start(1),'primary')]);return}cancelAnimationFrame(raf);$('overlay').hidden=true;$('menu').hidden=true;$('heroSelect').hidden=true;$('results').hidden=true;$('game').hidden=false;dialogClose=null;state=newState();keys.clear();running=true;paused=false;last=0;updateHud();draw(state);raf=requestAnimationFrame(frame)}
-function home(){running=false;paused=false;keys.clear();cancelAnimationFrame(raf);$('game').hidden=true;$('results').hidden=true;$('menu').hidden=false;$('overlay').hidden=true;dialogClose=null;hud()}
-function pause(){if(!running||paused)return;paused=true;keys.clear();cancelAnimationFrame(raf);modal('Paused',[btn('Resume',closeModal,'primary'),btn('Main menu',home)],()=>{if(running){paused=false;last=0;raf=requestAnimationFrame(frame)}})}
+function start(n=1){if(n!==1){modal('Coming next',[p('Only the female hero’s first mission is available in this build.')]);return}if(data.hero!=='girl'){modal('Female hero gameplay',[p('The male hero’s animation clips have not been supplied yet. Play as the female hero for now.'),btn('Play as female hero',()=>{data.hero='girl';save();hud();start(1)},'primary')]);return}if(!ready){modal(loadError?'Artwork could not load':'Loading animations',[p(loadError?'Reload the page to retry.':'The supplied sprite sheets are still loading.'),btn('Retry',()=>start(1),'primary')]);return}cancelAnimationFrame(raf);$('overlay').hidden=true;$('menu').hidden=true;$('heroSelect').hidden=true;$('results').hidden=true;$('game').hidden=false;dialogClose=null;state=newState();clearInputs();running=true;paused=false;last=0;updateHud();draw(state);raf=requestAnimationFrame(frame)}
+function home(){running=false;paused=false;clearInputs();cancelAnimationFrame(raf);$('game').hidden=true;$('results').hidden=true;$('menu').hidden=false;$('overlay').hidden=true;dialogClose=null;hud()}
+function pause(){if(!running||paused)return;paused=true;clearInputs();cancelAnimationFrame(raf);modal('Paused',[btn('Resume',closeModal,'primary'),btn('Main menu',home)],()=>{if(running){paused=false;last=0;raf=requestAnimationFrame(frame)}})}
 function jump(){if(!running||paused||!state.grounded)return;state.grounded=false;state.vy=-525;sound(350)}
 function attack(special=false){if(!running||paused||state.attack>0)return;if(special&&state.energy<35)return;state.attack=1.04;state.hit=false;state.special=special?1:0;if(special)state.energy-=35;sound(special?210:290)}
 function updateHud(){let s=state;$('hpFill').style.width=s.hp+'%';$('energyFill').style.width=s.energy+'%';$('hpFill').parentElement.setAttribute('aria-valuenow',Math.round(s.hp));$('energyFill').parentElement.setAttribute('aria-valuenow',Math.round(s.energy));$('missionCoins').textContent=s.coins;$('missionKills').textContent=s.kills+' / 4';$('missionLabel').textContent=s.kills===4?'Reach the exit →':'Defeat the cyclops';$('missionProgress').textContent=s.kills+' / 4';$('missionText').classList.toggle('completed',s.kills===4);$('combatCoins').textContent=s.coins;$('special').disabled=s.energy<35;$('special').style.setProperty('--charged',Math.min(1,s.energy/35));$('game').style.setProperty('--cam',(50+s.camera/(LEVEL-W)*35)+'%')}
-function finish(win){running=false;keys.clear();cancelAnimationFrame(raf);$('game').hidden=true;if(!win){modal('Mission failed',[p('Coins collected: '+state.coins+' · Enemies defeated: '+state.kills),btn('Retry',()=>start(1),'primary'),btn('Main menu',home)],home);return}const s=state;const xp=100+s.kills*25+s.coins*5;data.xp=(Number(data.xp)||0)+xp;data.best=Math.max(data.best||0,s.coins);save();hud();$('rewardCoins').textContent='+'+s.coins;$('rewardXP').textContent='+'+xp;$('stars').textContent=s.hp>=70?'★★★':s.hp>=35?'★★☆':'★☆☆';$('results').hidden=false}
+function finish(win){running=false;clearInputs();cancelAnimationFrame(raf);$('game').hidden=true;if(!win){modal('Mission failed',[p('Coins collected: '+state.coins+' · Enemies defeated: '+state.kills),btn('Retry',()=>start(1),'primary'),btn('Main menu',home)],home);return}const s=state;const xp=100+s.kills*25+s.coins*5;data.xp=(Number(data.xp)||0)+xp;data.best=Math.max(data.best||0,s.coins);save();hud();$('rewardCoins').textContent='+'+s.coins;$('rewardXP').textContent='+'+xp;const rating=s.hp>=70?3:s.hp>=35?2:1;$('results').dataset.rating=String(rating);$('stars').setAttribute('aria-label',rating+' of 3 stars');$('victoryCoinTotal').textContent=data.coins;$('victoryHealth').style.width=s.hp+'%';$('victoryHealthMeter').setAttribute('aria-valuenow',Math.round(s.hp));$('results').hidden=false}
 function frame(t){if(!running||paused)return;const dt=last?Math.min((t-last)/1000,.05):0;last=t;const s=state;s.t+=dt;s.fx=s.fx.filter(f=>{f.life-=dt;return f.life>0});s.inv=Math.max(0,s.inv-dt);s.energy=Math.min(100,s.energy+dt*8);let dir=(keys.has('right')?1:0)-(keys.has('left')?1:0);if(dir){s.facing=dir;s.moveTime+=dt}if(s.attack>0)s.attack=Math.max(0,s.attack-dt);s.x=Math.max(24,Math.min(LEVEL-24,s.x+dir*(s.attack?100:180)*dt));let prev=s.y;s.vy+=1250*dt;s.y+=s.vy*dt;s.grounded=false;for(let p of platforms){if(s.x+15>p.x&&s.x-15<p.x+p.w&&s.vy>=0&&prev<=p.y&&s.y>=p.y){s.y=p.y;s.vy=0;s.grounded=true;break}}
 if(s.y>FLOOR){s.y=FLOOR;s.vy=0;s.grounded=true}
 for(let o of s.items){if(!o.got&&Math.abs(o.x-s.x)<34&&o.y>s.y-83&&o.y<s.y+5){o.got=true;s.coins++;data.coins++;save();s.fx.push({x:o.x,y:o.y,life:.65,max:.65,kind:'coin'});sound(840)}}
@@ -51,10 +55,36 @@ function draw(s){
     else{ctx.font='bold 16px system-ui';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#26202b';const text=f.kind==='coin'?'+1':'−14';ctx.strokeText(text,f.x,f.y-progress*23);ctx.fillStyle=f.kind==='coin'?'#ffe292':'#ff827a';ctx.fillText(text,f.x,f.y-progress*23)}ctx.restore()}
   ctx.fillStyle=s.kills===4?'#7ed877':'#a88c68';ctx.fillRect(LEVEL-48,FLOOR-82,5,82);ctx.fillRect(LEVEL-44,FLOOR-82,35,25);ctx.restore()
 }
-function bindMove(id,key){let b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(key);b.classList.add('held')});for(let event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>{keys.delete(key);b.classList.remove('held')})}
-bindMove('left','left');bindMove('right','right');$('jump').onclick=jump;$('attack').onclick=()=>attack();$('special').onclick=()=>attack(true);$('pause').onclick=pause;$('play').onclick=()=>start(1);document.querySelectorAll('[data-stage]').forEach(b=>{b.disabled=+b.dataset.stage!==1;b.onclick=()=>start(+b.dataset.stage)});$('retryVictory').onclick=()=>start(1);$('nextVictory').onclick=home;
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('overlay').hidden){closeModal();return}if(!running||paused)return;if(['ArrowLeft','ArrowRight','ArrowUp',' ','a','d','w','x','z'].includes(e.key))e.preventDefault();if(e.key==='ArrowLeft'||e.key==='a')keys.add('left');if(e.key==='ArrowRight'||e.key==='d')keys.add('right');if(e.key==='ArrowUp'||e.key==='w'||e.key===' ')jump();if(e.key==='x')attack();if(e.key==='z')attack(true);if(e.key==='Escape')pause()});document.addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.delete('left');if(e.key==='ArrowRight'||e.key==='d')keys.delete('right')});window.addEventListener('blur',()=>{keys.clear()});document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
-
+// Independent finger ownership: movement and actions can run simultaneously.
+function pressInput(id,kind){
+ if(!running||paused||touches.has(id))return;
+ if(kind==='special'&&state.energy<35)return;
+ touches.set(id,kind);refreshInput();
+ if(kind==='jump')jump();else if(kind==='attack')attack();else if(kind==='special')attack(true);
+}
+function releaseInput(id){if(touches.delete(id))refreshInput()}
+function bindControl(id){
+ const el=$(id);
+ if(window.PointerEvent){
+  el.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();pressInput(e.pointerId,id);try{el.setPointerCapture(e.pointerId)}catch{}},{passive:false});
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>releaseInput(e.pointerId));
+ }else{
+  el.addEventListener('touchstart',e=>{e.preventDefault();for(const t of e.changedTouches)pressInput(t.identifier,id)},{passive:false});
+  for(const event of ['touchend','touchcancel'])el.addEventListener(event,e=>{e.preventDefault();for(const t of e.changedTouches)releaseInput(t.identifier)},{passive:false});
+  el.addEventListener('mousedown',e=>{if(e.button===0){e.preventDefault();pressInput('mouse',id)}});
+ }
+ el.addEventListener('click',e=>{if(e.detail!==0||e.pointerType)return;if(id==='jump')jump();if(id==='attack')attack();if(id==='special')attack(true)});
+}
+for(const id of ['left','right','jump','attack','special'])bindControl(id);
+window.addEventListener('pointerup',e=>releaseInput(e.pointerId));window.addEventListener('pointercancel',e=>releaseInput(e.pointerId));window.addEventListener('mouseup',()=>releaseInput('mouse'));
+const pad=document.querySelector('.dpad');
+function slideDirection(id,x){const prev=touches.get(id);if(prev!=='left'&&prev!=='right'&&prev!=='neutral')return;const r=pad.getBoundingClientRect(),delta=(x-r.left)/r.width-.5;const next=delta<-.12?'left':delta>.12?'right':'neutral';if(prev!==next){touches.set(id,next);refreshInput()}}
+if(window.PointerEvent){pad.addEventListener('pointermove',e=>slideDirection(e.pointerId,e.clientX))}else{pad.addEventListener('touchmove',e=>{e.preventDefault();for(const t of e.changedTouches)slideDirection(t.identifier,t.clientX)},{passive:false})}
+$('pause').onclick=pause;$('play').onclick=()=>start(1);document.querySelectorAll('[data-stage]').forEach(b=>{b.disabled=+b.dataset.stage!==1;b.onclick=()=>start(+b.dataset.stage)});$('retryVictory').onclick=()=>start(1);$('nextVictory').onclick=home;
+const moveKeys={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('overlay').hidden){closeModal();return}if(!running||paused)return;if(['ArrowLeft','ArrowRight','ArrowUp',' ','a','d','w','x','z'].includes(e.key))e.preventDefault();if(moveKeys[e.key]){heldKeyboardCodes.set(e.code||e.key,moveKeys[e.key]);keyboard.add(moveKeys[e.key]);refreshInput()}if(!e.repeat){if(e.key==='ArrowUp'||e.key==='w'||e.key===' ')jump();if(e.key==='x')attack();if(e.key==='z')attack(true)}if(e.key==='Escape')pause()});
+document.addEventListener('keyup',e=>{if(!moveKeys[e.key])return;heldKeyboardCodes.delete(e.code||e.key);keyboard.clear();for(const k of heldKeyboardCodes.values())keyboard.add(k);refreshInput()});
+window.addEventListener('blur',clearInputs);document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInputs();pause()}});
 // Compact, readable in-game HUD, without touching menu artwork.
 (function(){
  const icon=(path)=>'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="'+path+'"/></svg>';
@@ -71,4 +101,23 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('overlay').hidde
  $('special').innerHTML=icon('m15 1-12 13h8l-3 9L22 9h-9z');
  const clear=()=>document.querySelectorAll('#game .held').forEach(b=>b.classList.remove('held'));
  window.addEventListener('blur',clear);document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});$('pause').addEventListener('click',clear);
+})();
+
+/* Victory screen: original supplied scene and star artwork; live rewards. */
+(function(){
+ const results=$('results'),reward=results.querySelector('.reward');
+ reward.querySelector('h2').className='visually-hidden';
+ const stars=$('stars');stars.textContent='';stars.setAttribute('role','img');
+ for(let i=1;i<=3;i++){const shade=document.createElement('span');shade.className='starShade starShade'+i;shade.setAttribute('aria-hidden','true');stars.append(shade)}
+ const totals=reward.querySelector('.rewardTotals'),coinTotal=$('rewardCoins'),xpTotal=$('rewardXP');
+ totals.replaceChildren();
+ const coin=document.createElement('img');coin.src='/art/coin.png';coin.alt='';
+ const coinWrap=document.createElement('span');coinWrap.append(coin,coinTotal);
+ const xp=document.createElement('span');xp.className='xpMedallion';xp.textContent='XP';const xpWrap=document.createElement('span');xpWrap.append(xp,xpTotal);totals.append(coinWrap,xpWrap);
+ const retry=$('retryVictory'),next=$('nextVictory');
+ retry.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M36 14a16 16 0 1 0 3 19M36 5v12H24" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+ next.setAttribute('aria-label','Continue to main menu');next.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 7Q10 5 10 10v28q0 5 4 3l24-15q4-2 0-5Z" fill="currentColor" stroke="#54270f" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+ const top=document.createElement('div');top.className='victoryHud';top.innerHTML='<div class="victoryHero"><img src="/art/female.png" alt="Female guardian"><div id="victoryHealthMeter" class="victoryHealthMeter" role="progressbar" aria-label="Remaining health" aria-valuemin="0" aria-valuemax="100"><img src="/art/heart.png" alt=""><span class="victoryHealthTrack"><i id="victoryHealth"></i></span></div></div><div class="victoryHudRight"><div class="victoryCoinPill"><img src="/art/coin.png" alt=""><b id="victoryCoinTotal">0</b></div><button id="victorySettings" aria-label="Settings"></button></div>';
+ results.append(top);
+ $('victorySettings').onclick=()=>{const overlay=$('overlay');overlay.classList.add('overVictory');modal('Settings',[btn('Sound: '+(data.sound?'On':'Off'),()=>{data.sound=!data.sound;save();$('victorySettings').click()})],()=>overlay.classList.remove('overVictory'))};
 })();
